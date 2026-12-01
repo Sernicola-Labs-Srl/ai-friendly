@@ -258,7 +258,7 @@ function saifr_run_regeneration_step(): array {
             $started = microtime( true );
             $on_markdown = ! empty( $job['corpus_tmp'] ) ? static function ( WP_Post $post, string $markdown ) use ( $job ): void {
                 if ( ! saifr_can_serve_post( $post, 'serve' ) ) return;
-                if ( ! saifr_llms_full_append( $job['corpus_tmp'], $post, $markdown ) ) {
+                if ( ! saifr_llms_full_append( saifr_llms_full_temp_for_post( $job['corpus_tmp'], $post ), $post, $markdown ) ) {
                     throw new RuntimeException( 'Unable to append post to full corpus.' );
                 }
             } : null;

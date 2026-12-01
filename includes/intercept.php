@@ -29,6 +29,16 @@ add_action( 'template_redirect', function () {
              : $full;
     $rel = $rel ?: '/';
 
+    // llms.txt per lingua con prefisso nel percorso (/en/llms.txt): la lingua viene
+    // riconosciuta qui anche quando il plugin multilingua non l'ha ancora impostata.
+    if ( preg_match( '#^/([A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*)(/llms(?:-full)?\.txt)$#', $rel, $lang_match ) ) {
+        $lang_code = saifr_match_language_code( $lang_match[1] );
+        if ( $lang_code !== '' ) {
+            saifr_switch_language( $lang_code );
+            $rel = $lang_match[2];
+        }
+    }
+
     if ( $rel === '/llms.txt' ) {
         saifr_serve_llms_txt();
         exit;

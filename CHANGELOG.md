@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.4
+
+- `llms.txt` multilingua con WPML e Polylang: ogni lingua ha il proprio `/llms.txt` (ad esempio `/en/llms.txt`), con un testo personalizzato modificabile per lingua dalle impostazioni del plugin. L'elenco automatico termina con i link agli llms.txt delle altre lingue; se una lingua non ha un testo proprio si usa quello predefinito.
+- `llms-full.txt` viene generato e servito per lingua (un corpus separato per ogni lingua non predefinita).
+- La descrizione di ripiego del sito ("Website") è ora traducibile.
+
 ## 2.3.3
 
 - Le stringhe dell'interfaccia admin ora hanno l'inglese come lingua sorgente, come richiesto da WordPress.org: il plugin è traducibile su translate.wordpress.org e la traduzione italiana inclusa è ricostruita sopra di esse.

@@ -242,6 +242,23 @@ function saifr_post_url( string $key, string $default = '' ): string {
     return isset( $_POST[ $key ] ) && is_scalar( $_POST[ $key ] ) ? esc_url_raw( wp_unslash( (string) $_POST[ $key ] ) ) : $default;
 }
 
+/**
+ * Aggiorna i testi per lingua con quelli inviati dal form, solo per le lingue attive.
+ * I testi delle lingue non attive (plugin multilingua disattivato) restano intatti.
+ */
+function saifr_sanitize_llms_content_i18n( array $raw, $existing ): array {
+    $clean = is_array( $existing ) ? $existing : [];
+    foreach ( saifr_active_language_codes() as $code ) {
+        $text = isset( $raw[ $code ] ) && is_string( $raw[ $code ] ) ? trim( $raw[ $code ] ) : '';
+        if ( $text !== '' ) {
+            $clean[ $code ] = $text;
+        } else {
+            unset( $clean[ $code ] );
+        }
+    }
+    return $clean;
+}
+
 function saifr_post_array( string $key ): array {
     // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce is validated by the AJAX or settings-page caller.
     return isset( $_POST[ $key ] ) && is_array( $_POST[ $key ] ) ? map_deep( wp_unslash( $_POST[ $key ] ), 'sanitize_textarea_field' ) : [];
@@ -650,6 +667,7 @@ function saifr_render_options_page(): void {
     // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce is validated by check_admin_referer() in the same condition.
     if ( isset( $_POST['saifr_save'] ) && check_admin_referer( 'saifr_options_nonce' ) ) {
         $options['llms_content']         = saifr_post_textarea( 'llms_content', '' );
+        $options['llms_content_i18n']    = saifr_sanitize_llms_content_i18n( saifr_post_array( 'llms_content_i18n' ), $options['llms_content_i18n'] ?? [] );
         $options['llms_include_auto']    = saifr_post_bool( 'llms_include_auto' ) ? '1' : '';
         $options['include_pages']        = saifr_post_bool( 'include_pages' ) ? '1' : '';
         $options['include_posts']        = saifr_post_bool( 'include_posts' ) ? '1' : '';
@@ -1062,6 +1080,33 @@ function saifr_render_options_page(): void {
 > Site summary', 'sernicola-labs-ai-friendly' ); ?>"
                         ><?php echo esc_textarea( $options['llms_content'] ); ?></textarea>
                         <p class="description"><?php esc_html_e( 'Custom Markdown content. If empty, the plugin generates it automatically.', 'sernicola-labs-ai-friendly' ); ?></p>
+                        <?php
+                        $saifr_lang_names   = saifr_active_language_names();
+                        $saifr_default_lang = saifr_default_language_code();
+                        if ( count( $saifr_lang_names ) > 1 ) :
+                            $saifr_i18n = is_array( $options['llms_content_i18n'] ?? null ) ? $options['llms_content_i18n'] : [];
+                            ?>
+                            <h4><?php esc_html_e( 'Translations of the llms.txt text', 'sernicola-labs-ai-friendly' ); ?></h4>
+                            <p class="description">
+                                <?php
+                                /* translators: %s: default language name. */
+                                printf( esc_html__( 'The editor above is the text for the default language (%s). Each language below has its own llms.txt, served at its own address. If a language has no text, the default one is used.', 'sernicola-labs-ai-friendly' ), esc_html( $saifr_lang_names[ $saifr_default_lang ] ?? $saifr_default_lang ) );
+                                ?>
+                            </p>
+                            <?php foreach ( $saifr_lang_names as $saifr_code => $saifr_name ) : ?>
+                                <?php if ( (string) $saifr_code === $saifr_default_lang ) { continue; } ?>
+                                <p>
+                                    <label for="llms_content_i18n_<?php echo esc_attr( $saifr_code ); ?>"><strong><?php echo esc_html( $saifr_name ); ?></strong></label>
+                                    <code><?php echo esc_html( saifr_llms_url_for_language( (string) $saifr_code ) ); ?></code>
+                                </p>
+                                <textarea
+                                    name="llms_content_i18n[<?php echo esc_attr( $saifr_code ); ?>]"
+                                    id="llms_content_i18n_<?php echo esc_attr( $saifr_code ); ?>"
+                                    rows="10"
+                                    class="large-text code"
+                                ><?php echo esc_textarea( $saifr_i18n[ $saifr_code ] ?? '' ); ?></textarea>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
                         <label>
                             <input type="checkbox" name="llms_include_auto" value="1" <?php checked( $options['llms_include_auto'] ); ?>>
                             <?php esc_html_e( 'Add the automatic list after the custom content', 'sernicola-labs-ai-friendly' ); ?>

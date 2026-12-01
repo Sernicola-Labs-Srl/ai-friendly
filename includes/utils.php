@@ -74,13 +74,115 @@ function saifr_active_language_codes(): array {
     return [];
 }
 
+/** Nomi nativi delle lingue attive nella forma codice => nome (WPML o Polylang). */
+function saifr_active_language_names(): array {
+    $names = [];
+    if ( saifr_wpml_is_available() ) {
+        // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML public API hook.
+        $languages = apply_filters( 'wpml_active_languages', null, [ 'skip_missing' => 0 ] );
+        foreach ( is_array( $languages ) ? $languages : [] as $code => $data ) {
+            $names[ (string) $code ] = (string) ( $data['native_name'] ?? $code );
+        }
+        return $names;
+    }
+    if ( function_exists( 'pll_languages_list' ) ) {
+        $slugs = pll_languages_list( [ 'fields' => 'slug' ] );
+        $label = pll_languages_list( [ 'fields' => 'name' ] );
+        foreach ( is_array( $slugs ) ? array_values( $slugs ) : [] as $i => $slug ) {
+            $names[ (string) $slug ] = (string) ( is_array( $label ) && isset( $label[ $i ] ) ? $label[ $i ] : $slug );
+        }
+    }
+    return $names;
+}
+
+/** Lingua predefinita del sito multilingua, o stringa vuota se il sito non lo è. */
+function saifr_default_language_code(): string {
+    if ( saifr_wpml_is_available() ) {
+        // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML public API hook.
+        $code = apply_filters( 'wpml_default_language', null );
+        return is_string( $code ) ? $code : '';
+    }
+    if ( function_exists( 'pll_default_language' ) ) {
+        $code = pll_default_language();
+        return is_string( $code ) ? $code : '';
+    }
+    return '';
+}
+
+/** Lingua attiva nella richiesta corrente, o stringa vuota se non determinabile. */
+function saifr_current_language_code(): string {
+    if ( saifr_wpml_is_available() ) {
+        // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML public API hook.
+        $code = apply_filters( 'wpml_current_language', null );
+        return ( is_string( $code ) && $code !== 'all' ) ? $code : '';
+    }
+    if ( function_exists( 'pll_current_language' ) ) {
+        $code = pll_current_language();
+        return is_string( $code ) ? $code : '';
+    }
+    return '';
+}
+
+/**
+ * Porta la richiesta nella lingua indicata e restituisce quella precedente,
+ * da passare a saifr_restore_language(). Su un sito monolingua non fa nulla.
+ */
+function saifr_switch_language( string $lang ): string {
+    $previous = saifr_current_language_code();
+    if ( $lang === '' || $lang === $previous ) {
+        return $previous;
+    }
+    if ( saifr_wpml_is_available() ) {
+        // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML public API hook.
+        do_action( 'wpml_switch_language', $lang );
+    } elseif ( function_exists( 'PLL' ) && is_object( PLL() ) && isset( PLL()->model ) ) {
+        $language = PLL()->model->get_language( $lang );
+        if ( $language ) {
+            PLL()->curlang = $language;
+        }
+    }
+    return $previous;
+}
+
+/** Ripristina la lingua restituita da saifr_switch_language(). */
+function saifr_restore_language( string $previous ): void {
+    if ( $previous !== '' && $previous !== saifr_current_language_code() ) {
+        saifr_switch_language( $previous );
+    }
+}
+
+/** Riconosce un codice lingua attivo (senza distinguere maiuscole e -/_); vuoto se non esiste. */
+function saifr_match_language_code( string $candidate ): string {
+    $normalize = static fn( string $value ): string => str_replace( '_', '-', strtolower( $value ) );
+    foreach ( saifr_active_language_codes() as $code ) {
+        if ( $normalize( $code ) === $normalize( $candidate ) ) {
+            return $code;
+        }
+    }
+    return '';
+}
+
+/** URL di llms.txt / llms-full.txt per una lingua, valido anche con lingua in parametro (?lang=). */
+function saifr_llms_url_for_language( string $lang, string $file = 'llms.txt' ): string {
+    $home  = saifr_home_url_for_language( $lang );
+    $parts = wp_parse_url( $home );
+    if ( empty( $parts['query'] ) ) {
+        return trailingslashit( $home ) . $file;
+    }
+    $base = ( $parts['scheme'] ?? 'https' ) . '://' . ( $parts['host'] ?? '' ) . ( isset( $parts['port'] ) ? ':' . $parts['port'] : '' );
+    return $base . trailingslashit( $parts['path'] ?? '/' ) . $file . '?' . $parts['query'];
+}
+
 /** Lingua di un contenuto, o stringa vuota se non determinabile. */
 function saifr_post_language_code( int $post_id, string $post_type = 'page' ): string {
     if ( saifr_wpml_is_available() ) {
         $post_type = str_starts_with( $post_type, 'post_' ) ? $post_type : 'post_' . $post_type;
         // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML public API hook.
         $code = apply_filters( 'wpml_element_language_code', null, [ 'element_id' => $post_id, 'element_type' => $post_type ] );
-        return is_string( $code ) ? $code : '';
+        if ( is_string( $code ) && $code !== '' ) {
+            return $code;
+        }
+        // Polylang espone gli hook wpml_* di compatibilità, ma non risolve sempre la lingua di un contenuto.
     }
     if ( function_exists( 'pll_get_post_language' ) ) {
         $code = pll_get_post_language( $post_id );

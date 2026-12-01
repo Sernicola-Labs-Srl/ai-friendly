@@ -91,12 +91,48 @@ add_action( 'init', static function (): void {
     }
 }, 5 );
 
-function saifr_build_llms_txt(): string {
+/**
+ * Costruisce llms.txt nella lingua indicata (o in quella della richiesta se vuota).
+ * La lingua viene impostata solo per la durata della costruzione.
+ */
+function saifr_build_llms_txt( string $lang = '' ): string {
+    if ( $lang === '' ) {
+        return saifr_build_llms_txt_current();
+    }
+    $previous = saifr_switch_language( $lang );
+    try {
+        return saifr_build_llms_txt_current();
+    } finally {
+        saifr_restore_language( $previous );
+    }
+}
+
+/** Testo personalizzato per la lingua: quella specifica, altrimenti il testo predefinito. */
+function saifr_llms_custom_content( array $options, string $lang ): string {
+    $by_lang = is_array( $options['llms_content_i18n'] ?? null ) ? $options['llms_content_i18n'] : [];
+    $text    = $lang !== '' ? trim( (string) ( $by_lang[ $lang ] ?? '' ) ) : '';
+    return $text !== '' ? $text : trim( (string) ( $options['llms_content'] ?? '' ) );
+}
+
+/** Sezione con i link a llms.txt delle altre lingue; vuota su un sito monolingua. */
+function saifr_llms_languages_section(): string {
+    $names = saifr_active_language_names();
+    if ( count( $names ) < 2 ) {
+        return '';
+    }
+    $out = '## ' . __( 'Languages', 'sernicola-labs-ai-friendly' ) . "\n";
+    foreach ( $names as $code => $name ) {
+        $out .= "- [{$name}](" . saifr_llms_url_for_language( (string) $code ) . ")\n";
+    }
+    return $out . "\n";
+}
+
+function saifr_build_llms_txt_current(): string {
 
     $options = wp_parse_args( get_option( 'saifr_options', [] ), saifr_get_default_options() );
     $filter = new SaifrContentFilter();
 
-    $custom_content = trim( $options['llms_content'] ?? '' );
+    $custom_content = saifr_llms_custom_content( $options, saifr_current_language_code() );
     $include_auto   = ! empty( $options['llms_include_auto'] );
 
     if ( $custom_content !== '' && ! $include_auto ) {
@@ -109,7 +145,7 @@ function saifr_build_llms_txt(): string {
         $out = $custom_content . "\n\n";
     } else {
         $name = get_bloginfo( 'blogname' );
-        $desc = get_bloginfo( 'description' ) ?: 'Sito web';
+        $desc = get_bloginfo( 'description' ) ?: __( 'Website', 'sernicola-labs-ai-friendly' );
         $out  = "# {$name}\n";
         $out .= "> {$desc}\n\n";
     }
@@ -163,6 +199,8 @@ function saifr_build_llms_txt(): string {
                 'order'          => 'DESC',
             ], $filter );
         }
+
+        $out .= saifr_llms_languages_section();
     }
 
     return apply_filters( 'saifr_llms_txt_content', html_entity_decode( $out, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
@@ -177,9 +215,32 @@ function saifr_llms_full_dir(): string {
     return trailingslashit( saifr_storage_root() ) . 'corpus';
 }
 
-function saifr_llms_full_target(): string {
+/**
+ * Percorso del corpus: il file storico per la lingua predefinita (o su un sito
+ * monolingua), un file separato per ciascuna altra lingua.
+ */
+function saifr_llms_full_target( string $lang = '' ): string {
     // Estensione volutamente non testuale: non deve sembrare un file servibile.
-    return trailingslashit( saifr_llms_full_dir() ) . 'llms-full.corpus';
+    $suffix = ( $lang !== '' && $lang !== saifr_default_language_code() ) ? '-' . sanitize_key( $lang ) : '';
+    return trailingslashit( saifr_llms_full_dir() ) . 'llms-full' . $suffix . '.corpus';
+}
+
+/** Elenco di tutti i corpus presenti (qualsiasi lingua). */
+function saifr_llms_full_all_targets(): array {
+    $files = glob( trailingslashit( saifr_llms_full_dir() ) . 'llms-full*.corpus' );
+    return is_array( $files ) ? $files : [];
+}
+
+/**
+ * File temporaneo in cui accodare un contenuto durante la rigenerazione: quello
+ * base per la lingua predefinita, uno dedicato per le altre lingue.
+ */
+function saifr_llms_full_temp_for_post( string $base_temporary, WP_Post $post ): string {
+    $lang = saifr_post_language_code( (int) $post->ID, (string) $post->post_type );
+    if ( $lang === '' || $lang === saifr_default_language_code() ) {
+        return $base_temporary;
+    }
+    return $base_temporary . '.' . sanitize_key( $lang );
 }
 
 function saifr_llms_full_prepare_dir(): bool {
@@ -212,7 +273,7 @@ function saifr_llms_full_begin( string $job_id ): string {
         return '';
     }
     // Elimina i temporanei di lavori interrotti da più di un giorno.
-    foreach ( (array) glob( trailingslashit( saifr_llms_full_dir() ) . '.saifr-llms-full-*.tmp' ) as $stale ) {
+    foreach ( (array) glob( trailingslashit( saifr_llms_full_dir() ) . '.saifr-llms-full-*.tmp*' ) as $stale ) {
         if ( is_string( $stale ) && is_file( $stale ) && filemtime( $stale ) < time() - DAY_IN_SECONDS ) {
             wp_delete_file( $stale );
         }
@@ -234,7 +295,25 @@ Source: " . saifr_post_public_url( $post ) . "
 }
 
 function saifr_llms_full_publish( string $temporary ): bool {
-    return is_file( $temporary ) && @rename( $temporary, saifr_llms_full_target() );
+    if ( ! is_file( $temporary ) || ! @rename( $temporary, saifr_llms_full_target() ) ) {
+        return false;
+    }
+    // Corpus delle altre lingue: pubblicati quelli generati, rimossi quelli senza contenuti.
+    foreach ( saifr_active_language_codes() as $lang ) {
+        $target = saifr_llms_full_target( $lang );
+        if ( $target === saifr_llms_full_target() ) {
+            continue;
+        }
+        $lang_temporary = $temporary . '.' . sanitize_key( $lang );
+        if ( is_file( $lang_temporary ) ) {
+            if ( ! @rename( $lang_temporary, $target ) ) {
+                return false;
+            }
+        } elseif ( is_file( $target ) ) {
+            wp_delete_file( $target );
+        }
+    }
+    return true;
 }
 
 add_action( 'updated_option', static function ( string $name ): void {
@@ -244,15 +323,14 @@ add_action( 'updated_option', static function ( string $name ): void {
         saifr_request_corpus_refresh();
         return;
     }
-    $target = saifr_llms_full_target();
-    if ( is_file( $target ) ) {
+    foreach ( saifr_llms_full_all_targets() as $target ) {
         wp_delete_file( $target );
     }
 }, 20, 1 );
 
 function saifr_serve_llms_full(): void {
     $options = wp_parse_args( get_option( 'saifr_options', [] ), saifr_get_default_options() );
-    $file = saifr_llms_full_target();
+    $file = saifr_llms_full_target( saifr_current_language_code() );
     if ( empty( $options['llms_full_enabled'] ) || ! is_file( $file ) ) {
         saifr_404();
     }
