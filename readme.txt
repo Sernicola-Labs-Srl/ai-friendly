@@ -4,7 +4,7 @@ Tags: ai, llms, markdown, seo, content
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 2.3.3
+Stable tag: 2.3.4
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -67,6 +67,11 @@ No. When Yoast or Rank Math are active, AI Friendly enriches their existing JSON
 Use the WordPress.org support forum for support. The maintained development source is available at https://github.com/Sernicola-Labs-Srl/ai-friendly.
 
 == Changelog ==
+
+= 2.3.4 =
+* Multilingual llms.txt for WPML and Polylang: each language now has its own `/llms.txt` (for example `/en/llms.txt`), with its own custom text editable from the plugin settings, and the automatic list ends with links to the llms.txt of the other languages.
+* `llms-full.txt` is built and served per language.
+* The fallback site description is now translatable.
 
 = 2.3.3 =
 * Use English as the source language of all admin interface strings so the plugin can be translated on translate.wordpress.org; the bundled Italian translation is rebuilt on top of them.

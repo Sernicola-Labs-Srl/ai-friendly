@@ -2426,3 +2426,16 @@ msgstr ""
 #: admin/settings-page.php:190
 msgid "Regeneration: %1$s/%2$s items processed, %3$s errors."
 msgstr ""
+
+#: includes/llms.php:112
+msgid "Website"
+msgstr ""
+
+#: admin/settings-page.php
+msgid "Translations of the llms.txt text"
+msgstr ""
+
+#: admin/settings-page.php
+#, php-format
+msgid "The editor above is the text for the default language (%s). Each language below has its own llms.txt, served at its own address. If a language has no text, the default one is used."
+msgstr ""

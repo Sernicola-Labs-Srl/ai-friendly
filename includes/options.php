@@ -7,6 +7,7 @@ function saifr_get_default_options(): array {
     return [
         // Contenuto llms.txt
         'llms_content'      => '',
+        'llms_content_i18n' => [], // Testo per lingua (codice => Markdown); vuoto = usa llms_content
         'llms_include_auto' => '1',
         'llms_full_enabled' => '',
         
