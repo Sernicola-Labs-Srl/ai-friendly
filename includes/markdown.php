@@ -52,7 +52,9 @@ function saifr_serve_markdown( string $rel_path ): void {
         $canonical = apply_filters( 'saifr_md_canonical_url', $canonical, $post_id, $post );
 
         // Prova a servire versione statica se abilitato
-        if ( ! empty( $options['static_md_files'] ) && ! $debug_mode ) {
+        // Con TranslatePress la versione statica è nella sola lingua predefinita: le altre si generano al volo.
+        $lang_suffix = saifr_markdown_cache_language_suffix();
+        if ( ! empty( $options['static_md_files'] ) && ! $debug_mode && $lang_suffix === '' ) {
             $static_content = SaifrVersioning::getVersion( $post_id );
             if ( is_string( $static_content ) && saifr_markdown_has_visible_content( $static_content ) ) {
                 saifr_reset_output_buffers();
@@ -80,7 +82,7 @@ function saifr_serve_markdown( string $rel_path ): void {
         $cache_key = '';
         if ( ! $debug_mode ) {
             $modified = get_post_modified_time( 'U', true, $post );
-            $cache_key = 'saifr_md_' . $post_id . '_' . ( $modified ?: time() );
+            $cache_key = 'saifr_md_' . $post_id . $lang_suffix . '_' . ( $modified ?: time() );
             $cached = get_transient( $cache_key );
             if ( is_string( $cached ) && saifr_markdown_has_visible_content( $cached ) ) {
                 $md = $cached;
@@ -569,6 +571,18 @@ function saifr_extract_text_from_raw( string $content ): string {
     return saifr_strip_tags_spaced( $text );
 }
 
+/**
+ * Suffisso della cache Markdown per la lingua attiva con TranslatePress (stesso contenuto, più lingue);
+ * stringa vuota per la lingua predefinita e per gli altri plugin multilingua (un contenuto per lingua).
+ */
+function saifr_markdown_cache_language_suffix(): string {
+    if ( ! saifr_translatepress_is_available() ) {
+        return '';
+    }
+    $lang = saifr_current_language_code();
+    return ( $lang === '' || $lang === saifr_default_language_code() ) ? '' : '_' . sanitize_key( $lang );
+}
+
 function saifr_resolve_post( string $path ): int {
     $path = saifr_normalize_relative_path( $path );
     if ( empty( $path ) ) {
@@ -580,6 +594,9 @@ function saifr_resolve_post( string $path ): int {
     if ( $language_home_id > 0 ) {
         return $language_home_id;
     }
+
+    // TranslatePress: con gli slug tradotti il percorso richiesto va riportato a quello originale.
+    $path = saifr_trp_original_path( $path );
 
     $public_types = get_post_types( [ 'public' => true ], 'names' );
     if ( empty( $public_types ) ) {

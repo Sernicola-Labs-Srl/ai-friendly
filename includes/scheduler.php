@@ -261,6 +261,18 @@ function saifr_run_regeneration_step(): array {
                 if ( ! saifr_llms_full_append( saifr_llms_full_temp_for_post( $job['corpus_tmp'], $post ), $post, $markdown ) ) {
                     throw new RuntimeException( 'Unable to append post to full corpus.' );
                 }
+                // TranslatePress: lo stesso contenuto va nel corpus di ogni altra lingua, tradotto.
+                foreach ( saifr_translatepress_other_languages() as $lang ) {
+                    $previous = saifr_switch_language( $lang );
+                    try {
+                        $translated = saifr_generate_markdown( $post );
+                        if ( ! saifr_llms_full_append( $job['corpus_tmp'] . '.' . sanitize_key( $lang ), $post, $translated ) ) {
+                            throw new RuntimeException( 'Unable to append post to full corpus.' );
+                        }
+                    } finally {
+                        saifr_restore_language( $previous );
+                    }
+                }
             } : null;
             saifr_process_regeneration_posts( $posts, $filter, $options, (bool) $job['force'], $job['stats'], $on_markdown );
             $job['stats']['generation_seconds'] = ( $job['stats']['generation_seconds'] ?? 0 ) + microtime( true ) - $started;
@@ -470,6 +482,8 @@ function saifr_generate_markdown( WP_Post $post ): string {
     
     // Ottieni contenuto HTML
     $html = saifr_get_rendered_content_safe( $post, false );
+    // TranslatePress: il contenuto è nella lingua predefinita, lo traduciamo in quella attiva.
+    $html = saifr_translate_text( $html );
     $text_html = trim( wp_strip_all_tags( $html ) );
     $fallback_plain = trim( wp_strip_all_tags( (string) $post->post_excerpt ) );
     if ( $fallback_plain === '' ) {
@@ -481,7 +495,7 @@ function saifr_generate_markdown( WP_Post $post ): string {
     
     // Costruisci output
     $md = SaifrMetadata::frontmatter( $post );
-    $md .= "# " . get_the_title( $post_id ) . "\n\n";
+    $md .= "# " . saifr_translate_text( get_the_title( $post_id ) ) . "\n\n";
     
     // Featured image
     if ( SAIFR_INCLUDE_METADATA && has_post_thumbnail( $post_id ) ) {
