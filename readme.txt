@@ -4,7 +4,7 @@ Tags: ai, llms, markdown, seo, content
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 2.3.4
+Stable tag: 2.4.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -68,7 +68,7 @@ Use the WordPress.org support forum for support. The maintained development sour
 
 == Changelog ==
 
-= Unreleased =
+= 2.4.0 =
 * TranslatePress support: per-language `/llms.txt` and `llms-full.txt`, and `.md` pages (for example `/de/page.md`) with title, description and content translated by TranslatePress. Translated Markdown is generated on the fly and cached per language. Translated URL slugs (SEO Pack add-on) are resolved too.
 
 = 2.3.4 =

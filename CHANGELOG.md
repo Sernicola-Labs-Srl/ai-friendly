@@ -1,6 +1,6 @@
 # Changelog
 
-## Non rilasciato
+## 2.4.0
 
 - Supporto a TranslatePress: `/llms.txt` e `/llms-full.txt` per lingua (ad esempio `/de/llms.txt`) e pagine `.md` per lingua (ad esempio `/de/pagina.md`) con titolo, descrizione e contenuto tradotti da TranslatePress. Poiché TranslatePress non duplica i contenuti, il Markdown tradotto viene generato al volo e messo in cache per lingua; le versioni statiche restano nella sola lingua predefinita. Le pagine `.md` funzionano anche con gli slug tradotti dall'add-on SEO Pack (ad esempio `/de/unternehmen.md`).
 
