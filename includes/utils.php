@@ -161,6 +161,30 @@ function saifr_trp_url_for_language( string $url, string $lang ): string {
     return is_string( $translated ) ? $translated : '';
 }
 
+/**
+ * Percorso originale (lingua predefinita) di un percorso richiesto in un'altra lingua.
+ * Serve con gli slug tradotti di TranslatePress (es. "unternehmen" => "company");
+ * senza traduzione degli slug, o fuori da TranslatePress, restituisce il percorso invariato.
+ */
+function saifr_trp_original_path( string $path ): string {
+    $lang      = saifr_current_language_code();
+    $converter = saifr_trp_component( 'url_converter' );
+    $default   = saifr_trp_default_locale();
+    if ( $path === '' || ! $converter || $default === '' || $lang === '' || $lang === saifr_default_language_code() ) {
+        return $path;
+    }
+    $localized = saifr_trp_url_for_language( home_url( '/' . $path . '/' ), $lang );
+    if ( $localized === '' ) {
+        return $path;
+    }
+    $original = $converter->get_url_for_language( $default, $localized, '' );
+    if ( ! is_string( $original ) || $original === '' ) {
+        return $path;
+    }
+    $original_path = saifr_normalize_relative_path( saifr_relative_path_from_url( $original ) );
+    return $original_path !== '' ? $original_path : $path;
+}
+
 /** Codici lingua attivi (WPML, Polylang o TranslatePress); vuoto se il sito non è multilingua. */
 function saifr_active_language_codes(): array {
     if ( saifr_wpml_is_available() ) {

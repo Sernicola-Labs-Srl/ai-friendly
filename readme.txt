@@ -69,7 +69,7 @@ Use the WordPress.org support forum for support. The maintained development sour
 == Changelog ==
 
 = Unreleased =
-* TranslatePress support: per-language `/llms.txt` and `llms-full.txt`, and `.md` pages (for example `/de/page.md`) with title, description and content translated by TranslatePress. Translated Markdown is generated on the fly and cached per language.
+* TranslatePress support: per-language `/llms.txt` and `llms-full.txt`, and `.md` pages (for example `/de/page.md`) with title, description and content translated by TranslatePress. Translated Markdown is generated on the fly and cached per language. Translated URL slugs (SEO Pack add-on) are resolved too.
 
 = 2.3.4 =
 * Multilingual llms.txt for WPML and Polylang: each language now has its own `/llms.txt` (for example `/en/llms.txt`), with its own custom text editable from the plugin settings, and the automatic list ends with links to the llms.txt of the other languages.

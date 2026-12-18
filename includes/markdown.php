@@ -595,6 +595,9 @@ function saifr_resolve_post( string $path ): int {
         return $language_home_id;
     }
 
+    // TranslatePress: con gli slug tradotti il percorso richiesto va riportato a quello originale.
+    $path = saifr_trp_original_path( $path );
+
     $public_types = get_post_types( [ 'public' => true ], 'names' );
     if ( empty( $public_types ) ) {
         $public_types = [ 'page', 'post', 'product' ];
