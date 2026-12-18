@@ -1,5 +1,9 @@
 # Changelog
 
+## Non rilasciato
+
+- Supporto a TranslatePress: `/llms.txt` e `/llms-full.txt` per lingua (ad esempio `/de/llms.txt`) e pagine `.md` per lingua (ad esempio `/de/pagina.md`) con titolo, descrizione e contenuto tradotti da TranslatePress. Poiché TranslatePress non duplica i contenuti, il Markdown tradotto viene generato al volo e messo in cache per lingua; le versioni statiche restano nella sola lingua predefinita.
+
 ## 2.3.4
 
 - `llms.txt` multilingua con WPML e Polylang: ogni lingua ha il proprio `/llms.txt` (ad esempio `/en/llms.txt`), con un testo personalizzato modificabile per lingua dalle impostazioni del plugin. L'elenco automatico termina con i link agli llms.txt delle altre lingue; se una lingua non ha un testo proprio si usa quello predefinito.

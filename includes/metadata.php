@@ -74,8 +74,11 @@ class SaifrMetadata {
 
         $post_id = $post->ID;
 
-        $title = self::getSeoTitle( $post_id ) ?: get_the_title( $post_id );
-        $description = self::getSeoDescription( $post_id ) ?: self::generateExcerpt( $post );
+        // TranslatePress: titolo e descrizione SEO sono scritti nella lingua predefinita
+        // (l'estratto dal contenuto viene tradotto prima di essere ridotto a testo).
+        $title = saifr_translate_text( (string) ( self::getSeoTitle( $post_id ) ?: get_the_title( $post_id ) ) );
+        $seo_description = self::getSeoDescription( $post_id );
+        $description = $seo_description !== '' ? saifr_translate_text( $seo_description ) : self::generateExcerpt( $post );
 
         $featured_image = '';
         if ( has_post_thumbnail( $post_id ) ) {
@@ -156,6 +159,7 @@ class SaifrMetadata {
             // Skip leading headings and navigation links before deriving a description.
             $raw = preg_replace( '/^\s*(?:(?:<h[1-3]\b[^>]*>.*?<\/h[1-3]>|<p\b[^>]*>\s*<a\b[^>]*>\s*Torna\s+al(?:la|lo|l[\x{2019}\x{0027}])?\s+.*?<\/a>\s*<\/p>)\s*)+/isu', '', $raw ) ?? $raw;
         }
+        $raw  = saifr_translate_text( $raw );
         $text = preg_replace( '/\[[^\]]+\]/', '', $raw ) ?? $raw;
         $text = saifr_strip_tags_spaced( $text );
 

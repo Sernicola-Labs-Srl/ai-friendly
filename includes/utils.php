@@ -57,10 +57,111 @@ function saifr_post_public_url( WP_Post $post ): string {
     if ( ! is_string( $permalink ) || $permalink === '' ) {
         $permalink = get_permalink( $post->ID );
     }
+    if ( is_string( $permalink ) && $permalink !== '' ) {
+        // Con TranslatePress il permalink dipende dalla lingua della richiesta: lo portiamo in quella attiva.
+        $translated = saifr_trp_url_for_language( $permalink, saifr_current_language_code() );
+        if ( $translated !== '' ) {
+            $permalink = $translated;
+        }
+    }
     return is_string( $permalink ) ? $permalink : '';
 }
 
-/** Codici lingua attivi (WPML o Polylang); vuoto se il sito non è multilingua. */
+/** Vero se TranslatePress gestisce le lingue (e nessun altro plugin multilingua è attivo). */
+function saifr_translatepress_is_available(): bool {
+    return class_exists( 'TRP_Translate_Press' )
+        && function_exists( 'trp_translate' )
+        && ! saifr_wpml_is_available()
+        && ! saifr_polylang_is_available();
+}
+
+/** Componente di TranslatePress (settings, url_converter, languages...), o null se non disponibile. */
+function saifr_trp_component( string $name ): ?object {
+    if ( ! saifr_translatepress_is_available() ) {
+        return null;
+    }
+    $component = TRP_Translate_Press::get_trp_instance()->get_component( $name );
+    return is_object( $component ) ? $component : null;
+}
+
+/** Impostazioni di TranslatePress. */
+function saifr_trp_settings(): array {
+    $settings = saifr_trp_component( 'settings' );
+    $values   = $settings && method_exists( $settings, 'get_settings' ) ? $settings->get_settings() : [];
+    return is_array( $values ) ? $values : [];
+}
+
+/** Lingue pubblicate di TranslatePress nella forma locale (es. "de_DE"), predefinita compresa. */
+function saifr_trp_locales(): array {
+    $settings = saifr_trp_settings();
+    $locales  = $settings['publish-languages'] ?? $settings['translation-languages'] ?? [];
+    return is_array( $locales ) ? array_values( array_map( 'strval', $locales ) ) : [];
+}
+
+/** Locale predefinita di TranslatePress (es. "en_US"). */
+function saifr_trp_default_locale(): string {
+    $settings = saifr_trp_settings();
+    return (string) ( $settings['default-language'] ?? '' );
+}
+
+/**
+ * Codice breve di una lingua come compare nell'URL (es. "de"): è il codice usato dal plugin
+ * per TranslatePress, anche per la lingua predefinita che può non avere il prefisso.
+ */
+function saifr_trp_slug( string $locale ): string {
+    $settings = saifr_trp_settings();
+    $slug     = $settings['url-slugs'][ $locale ] ?? '';
+    if ( ! is_string( $slug ) || $slug === '' ) {
+        $slug = strtolower( strtok( str_replace( '-', '_', $locale ), '_' ) ?: $locale );
+    }
+    return $slug;
+}
+
+/** Locale di TranslatePress corrispondente a un codice breve, o stringa vuota. */
+function saifr_trp_locale_for_slug( string $slug ): string {
+    $slug = strtolower( $slug );
+    foreach ( saifr_trp_locales() as $locale ) {
+        if ( strtolower( saifr_trp_slug( $locale ) ) === $slug || strtolower( $locale ) === $slug ) {
+            return $locale;
+        }
+    }
+    return '';
+}
+
+/** Traduce un testo o un frammento HTML (scritto nella lingua predefinita) nella lingua attiva, se è TranslatePress. */
+function saifr_translate_text( string $text ): string {
+    if ( $text === '' || ! saifr_translatepress_is_available() ) {
+        return $text;
+    }
+    $lang = saifr_current_language_code();
+    if ( $lang === '' || $lang === saifr_default_language_code() ) {
+        return $text;
+    }
+    $translated = trp_translate( $text, null, false );
+    return is_string( $translated ) && $translated !== '' ? $translated : $text;
+}
+
+/** Codici delle lingue diverse da quella predefinita quando i contenuti si traducono con TranslatePress; altrimenti vuoto. */
+function saifr_translatepress_other_languages(): array {
+    if ( ! saifr_translatepress_is_available() ) {
+        return [];
+    }
+    $default = saifr_default_language_code();
+    return array_values( array_filter( saifr_active_language_codes(), static fn( string $code ): bool => $code !== $default ) );
+}
+
+/** URL nella lingua indicata (codice breve) secondo TranslatePress; stringa vuota se non applicabile. */
+function saifr_trp_url_for_language( string $url, string $lang ): string {
+    $converter = saifr_trp_component( 'url_converter' );
+    $locale    = $lang !== '' ? saifr_trp_locale_for_slug( $lang ) : '';
+    if ( ! $converter || $locale === '' || ! method_exists( $converter, 'get_url_for_language' ) ) {
+        return '';
+    }
+    $translated = $converter->get_url_for_language( $locale, $url, '' );
+    return is_string( $translated ) ? $translated : '';
+}
+
+/** Codici lingua attivi (WPML, Polylang o TranslatePress); vuoto se il sito non è multilingua. */
 function saifr_active_language_codes(): array {
     if ( saifr_wpml_is_available() ) {
         // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML public API hook.
@@ -70,6 +171,10 @@ function saifr_active_language_codes(): array {
     if ( function_exists( 'pll_languages_list' ) ) {
         $languages = pll_languages_list( [ 'fields' => 'slug' ] );
         return is_array( $languages ) ? array_map( 'strval', $languages ) : [];
+    }
+    if ( saifr_translatepress_is_available() ) {
+        $locales = saifr_trp_locales();
+        return count( $locales ) > 1 ? array_map( 'saifr_trp_slug', $locales ) : [];
     }
     return [];
 }
@@ -91,6 +196,15 @@ function saifr_active_language_names(): array {
         foreach ( is_array( $slugs ) ? array_values( $slugs ) : [] as $i => $slug ) {
             $names[ (string) $slug ] = (string) ( is_array( $label ) && isset( $label[ $i ] ) ? $label[ $i ] : $slug );
         }
+        return $names;
+    }
+    $languages = saifr_trp_component( 'languages' );
+    $locales   = saifr_trp_locales();
+    if ( $languages && count( $locales ) > 1 ) {
+        $labels = $languages->get_language_names( $locales );
+        foreach ( $locales as $locale ) {
+            $names[ saifr_trp_slug( $locale ) ] = (string) ( $labels[ $locale ] ?? $locale );
+        }
     }
     return $names;
 }
@@ -106,6 +220,10 @@ function saifr_default_language_code(): string {
         $code = pll_default_language();
         return is_string( $code ) ? $code : '';
     }
+    if ( saifr_translatepress_is_available() && count( saifr_trp_locales() ) > 1 ) {
+        $locale = saifr_trp_default_locale();
+        return $locale !== '' ? saifr_trp_slug( $locale ) : '';
+    }
     return '';
 }
 
@@ -119,6 +237,11 @@ function saifr_current_language_code(): string {
     if ( function_exists( 'pll_current_language' ) ) {
         $code = pll_current_language();
         return is_string( $code ) ? $code : '';
+    }
+    if ( saifr_translatepress_is_available() && count( saifr_trp_locales() ) > 1 ) {
+        global $TRP_LANGUAGE;
+        $locale = is_string( $TRP_LANGUAGE ) && in_array( $TRP_LANGUAGE, saifr_trp_locales(), true ) ? $TRP_LANGUAGE : saifr_trp_default_locale();
+        return $locale !== '' ? saifr_trp_slug( $locale ) : '';
     }
     return '';
 }
@@ -139,6 +262,12 @@ function saifr_switch_language( string $lang ): string {
         $language = PLL()->model->get_language( $lang );
         if ( $language ) {
             PLL()->curlang = $language;
+        }
+    } elseif ( saifr_translatepress_is_available() ) {
+        $locale = saifr_trp_locale_for_slug( $lang );
+        if ( $locale !== '' ) {
+            global $TRP_LANGUAGE;
+            $TRP_LANGUAGE = $locale; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- TranslatePress global.
         }
     }
     return $previous;
@@ -187,6 +316,10 @@ function saifr_post_language_code( int $post_id, string $post_type = 'page' ): s
     if ( function_exists( 'pll_get_post_language' ) ) {
         $code = pll_get_post_language( $post_id );
         return is_string( $code ) ? $code : '';
+    }
+    if ( saifr_translatepress_is_available() ) {
+        // TranslatePress non duplica i contenuti: lo stesso contenuto esiste in ogni lingua, quella attiva.
+        return saifr_current_language_code();
     }
     return '';
 }
@@ -249,6 +382,10 @@ function saifr_home_url_for_language( string $lang = '' ): string {
                 return $url;
             }
         }
+        $url = saifr_trp_url_for_language( home_url( '/' ), $lang );
+        if ( $url !== '' ) {
+            return $url;
+        }
     }
     return home_url( '/' );
 }
@@ -299,6 +436,7 @@ function saifr_strip_tags_spaced( string $html ): string {
 
 function saifr_excerpt( WP_Post $post ): string {
     $raw  = $post->post_excerpt !== '' ? $post->post_excerpt : $post->post_content;
+    $raw  = saifr_translate_text( $raw );
     $raw  = preg_replace( '/\[[^\]]+\]/', '', $raw ) ?? $raw;
     $text = saifr_strip_tags_spaced( $raw );
 

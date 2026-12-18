@@ -367,7 +367,7 @@ function saifr_section( string $heading, array $query_args, SaifrContentFilter $
         if ( ! saifr_can_serve_post( $item, 'llms' ) ) {
             continue;
         }
-        $title   = get_the_title( $item->ID );
+        $title   = saifr_translate_text( get_the_title( $item->ID ) );
         $md_url  = saifr_post_md_url( $item );
         $excerpt = saifr_excerpt( $item );
         $facts   = function_exists( 'saifr_schema_get_llms_facts' ) ? saifr_schema_get_llms_facts( $item ) : '';

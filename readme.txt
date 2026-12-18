@@ -16,7 +16,7 @@ Sernicola Labs AI Friendly is a GEO/AEO content publishing toolkit, not only an 
 
 The plugin provides:
 
-* Dynamic `/llms.txt` with a UTF-8 charset header, per language on WPML and Polylang sites.
+* Dynamic `/llms.txt` with a UTF-8 charset header, per language on WPML, Polylang and TranslatePress sites.
 * Optional `/llms-full.txt` corpus, built in batches, stored outside the web root and served dynamically after a successful complete run.
 * Public `.md` endpoints for published content.
 * Optional static Markdown files with regeneration workflows.
@@ -67,6 +67,9 @@ No. When Yoast or Rank Math are active, AI Friendly enriches their existing JSON
 Use the WordPress.org support forum for support. The maintained development source is available at https://github.com/Sernicola-Labs-Srl/ai-friendly.
 
 == Changelog ==
+
+= Unreleased =
+* TranslatePress support: per-language `/llms.txt` and `llms-full.txt`, and `.md` pages (for example `/de/page.md`) with title, description and content translated by TranslatePress. Translated Markdown is generated on the fly and cached per language.
 
 = 2.3.4 =
 * Multilingual llms.txt for WPML and Polylang: each language now has its own `/llms.txt` (for example `/en/llms.txt`), with its own custom text editable from the plugin settings, and the automatic list ends with links to the llms.txt of the other languages.
