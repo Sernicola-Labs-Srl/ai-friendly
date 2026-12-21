@@ -186,8 +186,8 @@ function saifr_build_llms_txt_current(): string {
         }
         
         // CPT custom
-        $enabled_cpt = $options['include_cpt'] ?? [];
-        foreach ( (array) $enabled_cpt as $cpt ) {
+        // Pagine, articoli e prodotti hanno già la loro sezione: saltati anche se salvati come CPT.
+        foreach ( saifr_sanitize_include_cpt( $options['include_cpt'] ?? [] ) as $cpt ) {
             $cpt_obj = get_post_type_object( $cpt );
             $label = $cpt_obj ? $cpt_obj->labels->name : ucfirst( $cpt );
             

@@ -43,4 +43,9 @@ function saifr_deactivate(): void {
     wp_clear_scheduled_hook( 'saifr_cron_regenerate' );
     wp_clear_scheduled_hook( 'saifr_regeneration_step' );
     wp_clear_scheduled_hook( 'saifr_start_corpus_refresh' );
+    if ( wp_next_scheduled( 'saifr_repair_seo_variables' ) ) {
+        // Riparazione non ancora eseguita: si ripete alla prossima attivazione.
+        delete_option( 'saifr_db_version' );
+        wp_clear_scheduled_hook( 'saifr_repair_seo_variables' );
+    }
 }

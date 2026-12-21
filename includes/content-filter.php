@@ -101,8 +101,7 @@ class SaifrContentFilter {
         }
         
         // CPT custom
-        $enabled_cpt = $this->options['include_cpt'] ?? [];
-        $types = array_merge( $types, (array) $enabled_cpt );
+        $types = array_merge( $types, saifr_sanitize_include_cpt( $this->options['include_cpt'] ?? [] ) );
         
         return array_unique( $types );
     }

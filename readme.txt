@@ -4,7 +4,7 @@ Tags: ai, llms, markdown, seo, content
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 2.4.0
+Stable tag: 2.4.1
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -67,6 +67,10 @@ No. When Yoast or Rank Math are active, AI Friendly enriches their existing JSON
 Use the WordPress.org support forum for support. The maintained development source is available at https://github.com/Sernicola-Labs-Srl/ai-friendly.
 
 == Changelog ==
+
+= 2.4.1 =
+* Markdown pages no longer show raw SEO plugin variables in the title and description (for example `%%sitename%%` from Yoast SEO, `%sep%` from Rank Math, `#site_title` from All in One SEO, `%%post_title%%` from SEOPress): they are replaced by the SEO plugin itself. If the SEO plugin is not active, the content title or excerpt is used instead. After the update, existing static Markdown files with these variables are regenerated automatically.
+* Pages, posts and WooCommerce products are no longer offered as custom post types in the settings, so `llms.txt` cannot list them twice. Settings that already had them among the custom post types are moved to the dedicated option on update.
 
 = 2.4.0 =
 * TranslatePress support: per-language `/llms.txt` and `llms-full.txt`, and `.md` pages (for example `/de/page.md`) with title, description and content translated by TranslatePress. Translated Markdown is generated on the fly and cached per language. Translated URL slugs (SEO Pack add-on) are resolved too.
