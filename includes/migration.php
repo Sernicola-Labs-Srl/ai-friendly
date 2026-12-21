@@ -467,3 +467,129 @@ add_action( 'admin_init', 'saifr_admin_maybe_run_legacy_upgrade', 1 );
 add_action( 'admin_init', 'saifr_maybe_complete_legacy_transition', 20 );
 add_action( 'admin_notices', 'saifr_show_legacy_migration_notice' );
 add_action( 'saifr_regeneration_completed', 'saifr_mark_legacy_regeneration_complete' );
+
+/**
+ * Aggiornamenti dei dati legati alla versione del plugin, eseguiti una sola volta.
+ */
+function saifr_maybe_run_version_upgrades(): void {
+    $installed = (string) get_option( 'saifr_db_version', '' );
+    if ( $installed !== '' && version_compare( $installed, SAIFR_VERSION, '>=' ) ) {
+        return;
+    }
+
+    if ( $installed === '' || version_compare( $installed, '2.4.1', '<' ) ) {
+        saifr_upgrade_241_dedicated_types();
+        if ( ! wp_next_scheduled( 'saifr_repair_seo_variables' ) ) {
+            wp_schedule_single_event( time() + MINUTE_IN_SECONDS, 'saifr_repair_seo_variables' );
+        }
+    }
+
+    update_option( 'saifr_db_version', SAIFR_VERSION, true );
+}
+
+/**
+ * 2.4.1: pagine, articoli e prodotti salvati tra i CPT passano all'opzione dedicata,
+ * così llms.txt non li elenca due volte e chi li aveva scelti continua a vederli.
+ */
+function saifr_upgrade_241_dedicated_types(): void {
+    $options = get_option( 'saifr_options', null );
+    if ( ! is_array( $options ) || empty( $options['include_cpt'] ) ) {
+        return;
+    }
+
+    $stored  = array_map( 'sanitize_key', array_map( 'strval', (array) $options['include_cpt'] ) );
+    $flags   = [
+        'page'    => 'include_pages',
+        'post'    => 'include_posts',
+        'product' => 'include_products',
+    ];
+    foreach ( $flags as $type => $flag ) {
+        if ( in_array( $type, $stored, true ) ) {
+            $options[ $flag ] = '1';
+        }
+    }
+
+    $cleaned = saifr_sanitize_include_cpt( $stored );
+    if ( $cleaned === array_values( (array) $options['include_cpt'] ) ) {
+        return;
+    }
+
+    $options['include_cpt'] = $cleaned;
+    update_option( 'saifr_options', $options );
+    if ( function_exists( 'saifr_request_corpus_refresh' ) ) {
+        saifr_request_corpus_refresh();
+    }
+}
+
+/**
+ * 2.4.1: rigenera le versioni Markdown dei contenuti con variabili nel titolo o nella
+ * descrizione SEO (%%sitename%%, %sep%, #site_title...), scritte grezze dalle versioni precedenti.
+ *
+ * @return array{found: int, regenerated: int}
+ */
+function saifr_repair_seo_variables(): array {
+    global $wpdb;
+
+    $result = [ 'found' => 0, 'regenerated' => 0 ];
+    $keys   = [
+        '_yoast_wpseo_title', '_yoast_wpseo_metadesc',
+        'rank_math_title', 'rank_math_description',
+        '_aioseo_title', '_aioseo_description',
+        '_seopress_titles_title', '_seopress_titles_desc',
+    ];
+    $placeholders = implode( ', ', array_fill( 0, count( $keys ), '%s' ) );
+
+    // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- una tantum, nessuna API per filtrare i meta per contenuto.
+    $post_ids = $wpdb->get_col(
+        $wpdb->prepare(
+            "SELECT DISTINCT pm.post_id FROM {$wpdb->postmeta} pm
+             INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id
+             WHERE pm.meta_key IN ( {$placeholders} )
+               AND p.post_status = 'publish'
+               AND ( pm.meta_value LIKE %s OR pm.meta_value LIKE %s )
+             ORDER BY pm.post_id ASC
+             LIMIT 1000",
+            array_merge( $keys, [ '%' . $wpdb->esc_like( '%' ) . '%', '%' . $wpdb->esc_like( '#' ) . '%' ] )
+        )
+    );
+
+    $options = wp_parse_args( get_option( 'saifr_options', [] ), saifr_get_default_options() );
+    $filter  = new SaifrContentFilter();
+
+    foreach ( array_map( 'intval', (array) $post_ids ) as $post_id ) {
+        $post = get_post( $post_id );
+        if ( ! $post instanceof WP_Post ) {
+            continue;
+        }
+        ++$result['found'];
+        saifr_invalidate_md_cache( $post_id );
+
+        if ( empty( $options['static_md_files'] ) || ! SaifrVersioning::hasValidVersion( $post_id ) || ! $filter->shouldInclude( $post ) ) {
+            continue;
+        }
+
+        try {
+            $md = saifr_generate_markdown( $post );
+            if ( $md !== '' ) {
+                $saved = SaifrVersioning::saveVersion( $post_id, $md );
+                if ( ! empty( $saved['changed'] ) ) {
+                    ++$result['regenerated'];
+                }
+            }
+        } catch ( Throwable $e ) {
+            do_action( 'saifr_runtime_error', 'seo_variables_repair_error', $post_id, $e->getMessage() );
+        }
+    }
+
+    if ( $result['found'] > 0 && function_exists( 'saifr_request_corpus_refresh' ) ) {
+        saifr_request_corpus_refresh();
+    }
+    if ( function_exists( 'saifr_add_event' ) ) {
+        saifr_add_event( 'seo_variables_repaired', $result );
+    }
+
+    return $result;
+}
+
+add_action( 'init', 'saifr_maybe_run_version_upgrades', 20 );
+add_action( 'saifr_repair_seo_variables', 'saifr_repair_seo_variables' );

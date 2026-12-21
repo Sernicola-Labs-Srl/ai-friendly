@@ -87,6 +87,7 @@ function saifr_uninstall_site_data(): void {
             'saifr_static_files_cleaned',
             'saifr_faq_cache_version',
             'saifr_legacy_migration_version',
+            'saifr_db_version',
             'saifr_legacy_migration_notice',
             'saifr_legacy_migration_status',
         ] as $option
@@ -103,6 +104,7 @@ function saifr_uninstall_site_data(): void {
     wp_clear_scheduled_hook( 'saifr_cron_regenerate' );
     wp_clear_scheduled_hook( 'saifr_regeneration_step' );
     wp_clear_scheduled_hook( 'saifr_start_corpus_refresh' );
+    wp_clear_scheduled_hook( 'saifr_repair_seo_variables' );
 
     $uploads      = wp_upload_dir();
     $storage_root = trailingslashit( (string) $uploads['basedir'] ) . 'sernicola-labs-ai-friendly';

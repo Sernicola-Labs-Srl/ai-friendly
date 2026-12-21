@@ -135,3 +135,26 @@ function saifr_is_breakdance_active(): bool {
 
     return (bool) apply_filters( 'saifr_breakdance_active', $active, $active_plugins );
 }
+
+/**
+ * Tipi di contenuto con un'opzione dedicata (include_pages, include_posts,
+ * include_products): non vanno mai trattati anche come CPT, altrimenti
+ * llms.txt li elencherebbe due volte.
+ *
+ * @return string[]
+ */
+function saifr_dedicated_post_types(): array {
+    return [ 'page', 'post', 'product' ];
+}
+
+/**
+ * Normalizza l'elenco dei CPT da includere: chiavi valide, senza doppioni e
+ * senza i tipi che hanno già un'opzione dedicata.
+ *
+ * @param mixed $types
+ * @return string[]
+ */
+function saifr_sanitize_include_cpt( $types ): array {
+    $types = array_filter( array_map( 'sanitize_key', array_map( 'strval', (array) $types ) ) );
+    return array_values( array_unique( array_diff( $types, saifr_dedicated_post_types() ) ) );
+}

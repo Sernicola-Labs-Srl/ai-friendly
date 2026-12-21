@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.1
+
+- Le pagine `.md` non riportano più le variabili dei plugin SEO non sostituite nel titolo e nella descrizione (ad esempio `%%sitename%%` di Yoast SEO, `%sep%` di Rank Math, `#site_title` di All in One SEO, `%%post_title%%` di SEOPress): vengono risolte con la funzione del plugin SEO stesso. Se il plugin SEO non è attivo si usano il titolo del contenuto o l'estratto. Dopo l'aggiornamento i file Markdown statici che contengono queste variabili vengono rigenerati automaticamente.
+- Pagine, articoli e prodotti WooCommerce non sono più proposti tra i tipi di contenuto personalizzati nelle impostazioni, quindi `llms.txt` non può più elencarli due volte. Le impostazioni che li avevano già tra i tipi personalizzati vengono spostate sull'opzione dedicata durante l'aggiornamento.
+
 ## 2.4.0
 
 - Supporto a TranslatePress: `/llms.txt` e `/llms-full.txt` per lingua (ad esempio `/de/llms.txt`) e pagine `.md` per lingua (ad esempio `/de/pagina.md`) con titolo, descrizione e contenuto tradotti da TranslatePress. Poiché TranslatePress non duplica i contenuti, il Markdown tradotto viene generato al volo e messo in cache per lingua; le versioni statiche restano nella sola lingua predefinita. Le pagine `.md` funzionano anche con gli slug tradotti dall'add-on SEO Pack (ad esempio `/de/unternehmen.md`).

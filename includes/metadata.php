@@ -121,36 +121,152 @@ class SaifrMetadata {
         ];
     }
 
+    /** Meta del titolo SEO, per plugin, nell'ordine in cui vengono lette. */
+    private const SEO_TITLE_KEYS = [
+        'yoast'    => '_yoast_wpseo_title',
+        'rankmath' => 'rank_math_title',
+        'aioseo'   => '_aioseo_title',
+        'seopress' => '_seopress_titles_title',
+    ];
+
+    /** Meta della descrizione SEO, per plugin, nell'ordine in cui vengono lette. */
+    private const SEO_DESCRIPTION_KEYS = [
+        'yoast'    => '_yoast_wpseo_metadesc',
+        'rankmath' => 'rank_math_description',
+        'aioseo'   => '_aioseo_description',
+        'seopress' => '_seopress_titles_desc',
+    ];
+
+    /** Segnaposto non risolti, per plugin: servono solo quando il plugin SEO non è attivo. */
+    private const SEO_VARIABLE_PATTERNS = [
+        'yoast'    => '/%%[^%\s]+%%/',
+        'rankmath' => '/%[a-z0-9_]+(?:\([^)%]*\))?%/i',
+        'aioseo'   => '/#[a-z][a-z_]*/i',
+        'seopress' => '/%%[^%\s]+%%/',
+    ];
+
     private static function getSeoTitle( int $post_id ): string {
-        $title = get_post_meta( $post_id, '_yoast_wpseo_title', true );
-        if ( ! empty( $title ) ) return $title;
+        return self::readSeoValue( $post_id, self::SEO_TITLE_KEYS );
+    }
 
-        $title = get_post_meta( $post_id, 'rank_math_title', true );
-        if ( ! empty( $title ) ) return $title;
+    private static function getSeoDescription( int $post_id ): string {
+        return self::readSeoValue( $post_id, self::SEO_DESCRIPTION_KEYS );
+    }
 
-        $title = get_post_meta( $post_id, '_aioseo_title', true );
-        if ( ! empty( $title ) ) return $title;
+    /**
+     * Primo valore SEO non vuoto, con le variabili del plugin di provenienza sostituite.
+     * Un valore che contiene ancora variabili non risolvibili viene scartato: chi chiama
+     * ripiega sul titolo del contenuto o sull'estratto.
+     *
+     * @param array<string, string> $keys Plugin => meta key.
+     */
+    private static function readSeoValue( int $post_id, array $keys ): string {
+        foreach ( $keys as $source => $meta_key ) {
+            $value = get_post_meta( $post_id, $meta_key, true );
+            if ( ! is_string( $value ) || trim( $value ) === '' ) {
+                continue;
+            }
 
-        $title = get_post_meta( $post_id, '_seopress_titles_title', true );
-        if ( ! empty( $title ) ) return $title;
+            $resolved = self::resolveSeoVariables( $value, $post_id, $source );
+            if ( $resolved !== '' ) {
+                return $resolved;
+            }
+        }
 
         return '';
     }
 
-    private static function getSeoDescription( int $post_id ): string {
-        $desc = get_post_meta( $post_id, '_yoast_wpseo_metadesc', true );
-        if ( ! empty( $desc ) ) return $desc;
+    /**
+     * Sostituisce le variabili dei plugin SEO (%%sitename%% di Yoast, %sep% di Rank Math,
+     * #site_title di AIOSEO, %%post_title%% di SEOPress) con la funzione del plugin stesso.
+     */
+    private static function resolveSeoVariables( string $value, int $post_id, string $source ): string {
+        $pattern = self::SEO_VARIABLE_PATTERNS[ $source ] ?? null;
+        if ( $pattern === null || ! preg_match( $pattern, $value ) ) {
+            return trim( $value );
+        }
 
-        $desc = get_post_meta( $post_id, 'rank_math_description', true );
-        if ( ! empty( $desc ) ) return $desc;
+        $resolved = null;
+        try {
+            $resolved = self::replaceWithSeoPlugin( $value, $post_id, $source );
+        } catch ( Throwable $e ) {
+            $resolved = null;
+        }
 
-        $desc = get_post_meta( $post_id, '_aioseo_description', true );
-        if ( ! empty( $desc ) ) return $desc;
+        if ( $resolved === null ) {
+            // Plugin SEO non attivo o API non disponibile: niente segnaposto grezzi nell'output.
+            return '';
+        }
 
-        $desc = get_post_meta( $post_id, '_seopress_titles_desc', true );
-        if ( ! empty( $desc ) ) return $desc;
+        $resolved = html_entity_decode( wp_strip_all_tags( $resolved ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+        $resolved = trim( (string) preg_replace( '/\s+/u', ' ', $resolved ) );
 
-        return '';
+        // Variabili rimaste dopo la sostituzione: Yoast e SEOPress le tolgono anche nell'HTML,
+        // per Rank Math significa che la sostituzione non è avvenuta e si ripiega sul titolo.
+        // Per AIOSEO un "#parola" rimasto può essere testo vero (un hashtag): resta.
+        if ( preg_match( $pattern, $resolved ) ) {
+            if ( in_array( $source, [ 'yoast', 'seopress' ], true ) ) {
+                $resolved = trim( (string) preg_replace( '/\s+/u', ' ', (string) preg_replace( $pattern, '', $resolved ) ) );
+            } elseif ( $source === 'rankmath' ) {
+                return '';
+            }
+        }
+
+        return $resolved;
+    }
+
+    /** Risultato della sostituzione, o null se il plugin non offre l'API. */
+    private static function replaceWithSeoPlugin( string $value, int $post_id, string $source ): ?string {
+        $post = get_post( $post_id );
+
+        switch ( $source ) {
+            case 'yoast':
+                if ( function_exists( 'wpseo_replace_vars' ) ) {
+                    return (string) wpseo_replace_vars( $value, $post ? $post : [] );
+                }
+                return null;
+
+            case 'rankmath':
+                if ( ! class_exists( '\RankMath\Helper' ) || ! method_exists( '\RankMath\Helper', 'replace_vars' ) ) {
+                    return null;
+                }
+                // Rank Math registra le variabili solo su `wp` (frontend) o nell'admin: in cron,
+                // REST e WP-CLI va fatto qui, altrimenti le variabili restano grezze.
+                if ( function_exists( 'rank_math' ) ) {
+                    $rank_math = rank_math();
+                    if ( is_object( $rank_math ) && isset( $rank_math->variables ) && is_object( $rank_math->variables ) && method_exists( $rank_math->variables, 'setup' ) ) {
+                        $rank_math->variables->setup();
+                    }
+                }
+                return (string) \RankMath\Helper::replace_vars( $value, $post ? $post : [] );
+
+            case 'aioseo':
+                // I tag di AIOSEO sono registrati su `wp_loaded`: prima non verrebbe sostituito nulla.
+                if ( function_exists( 'aioseo' ) && did_action( 'wp_loaded' ) ) {
+                    $aioseo = aioseo();
+                    if ( is_object( $aioseo ) && isset( $aioseo->tags ) && is_object( $aioseo->tags ) && method_exists( $aioseo->tags, 'replaceTags' ) ) {
+                        return (string) $aioseo->tags->replaceTags( $value, $post_id );
+                    }
+                }
+                return null;
+
+            case 'seopress':
+                if ( function_exists( 'seopress_get_service' ) ) {
+                    $context_service = seopress_get_service( 'ContextPage' );
+                    $tags_service    = seopress_get_service( 'TagsToString' );
+                    if ( is_object( $context_service ) && is_object( $tags_service )
+                        && method_exists( $context_service, 'buildContextWithCurrentId' )
+                        && method_exists( $tags_service, 'replace' ) ) {
+                        // Il servizio di contesto è condiviso con l'output della pagina in corso:
+                        // si lavora su una copia per non sostituirne il contesto.
+                        $context = ( clone $context_service )->buildContextWithCurrentId( $post_id )->getContext();
+                        return (string) $tags_service->replace( $value, $context );
+                    }
+                }
+                return null;
+        }
+
+        return null;
     }
 
     private static function generateExcerpt( WP_Post $post ): string {

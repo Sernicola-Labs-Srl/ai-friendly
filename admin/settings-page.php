@@ -564,7 +564,7 @@ add_action(
         $options['include_pages']     = in_array( 'page', $types, true ) ? '1' : '';
         $options['include_posts']     = in_array( 'post', $types, true ) ? '1' : '';
         $options['include_products']  = class_exists( 'WooCommerce' ) && in_array( 'product', $types, true ) ? '1' : '';
-        $options['include_cpt']       = array_values( array_diff( $types, [ 'page', 'post', 'product' ] ) );
+        $options['include_cpt']       = saifr_sanitize_include_cpt( $types );
         $options['include_acf_fields'] = saifr_post_bool( 'include_acf_fields' ) ? '1' : '';
         $options['exclude_noindex']   = saifr_post_bool( 'exclude_noindex' ) ? '1' : '';
         $options['exclude_password']  = saifr_post_bool( 'exclude_password' ) ? '1' : '';
@@ -672,7 +672,7 @@ function saifr_render_options_page(): void {
         $options['include_pages']        = saifr_post_bool( 'include_pages' ) ? '1' : '';
         $options['include_posts']        = saifr_post_bool( 'include_posts' ) ? '1' : '';
         $options['include_products']     = saifr_post_bool( 'include_products' ) ? '1' : '';
-        $options['include_cpt']          = array_map( 'sanitize_key', saifr_post_array( 'include_cpt' ) );
+        $options['include_cpt']          = saifr_sanitize_include_cpt( saifr_post_array( 'include_cpt' ) );
         $options['include_acf_fields']   = saifr_post_bool( 'include_acf_fields' ) ? '1' : '';
         $options['exclude_categories']   = array_map( 'intval', saifr_post_array( 'exclude_categories' ) );
         $options['exclude_tags']         = array_map( 'intval', saifr_post_array( 'exclude_tags' ) );
@@ -809,7 +809,7 @@ function saifr_render_options_page(): void {
     $all_categories  = get_categories( [ 'hide_empty' => false ] );
     $all_tags        = get_tags( [ 'hide_empty' => false ] );
     $all_templates   = wp_get_theme()->get_page_templates();
-    $all_cpt         = get_post_types( [ 'public' => true, '_builtin' => false ], 'objects' );
+    $all_cpt         = array_diff_key( get_post_types( [ 'public' => true, '_builtin' => false ], 'objects' ), array_flip( saifr_dedicated_post_types() ) );
     $overview        = saifr_get_overview_stats();
     $version_stats   = SaifrVersioning::getStats();
     $last_regen      = get_option( 'saifr_last_regeneration', [] );
